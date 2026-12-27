@@ -1,0 +1,102 @@
+name: PS4SX2 experimental build
+
+on:
+  push:
+    branches: [ps4kit-build-ci]
+    paths:
+      - 'ps4/**'
+      - '.github/workflows/ps4kit-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ps4sx2-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      JOBS: 2
+      PS4_KIT_REV: a59130492a134443ba7ce747e56968127fe11142
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Linux build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential git curl ca-certificates jq libarchive-tools cmake ninja-build \
+            python3-venv pkg-config glslang-tools bison flex libxml2
+          curl -fsSLo /tmp/llvm-install.sh https://apt.llvm.org/llvm.sh
+          sudo bash /tmp/llvm-install.sh 21
+          clang-21 --version
+          ld.lld-21 --version
+
+      - name: Install PacBrew OpenOrbis snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          # PacBrew's own release includes the CMake integration omitted by the
+          # standalone OpenOrbis archive. This runs only on an isolated runner.
+          tmp="$(mktemp -d)"
+          curl -fsSL https://api.github.com/repos/PacBrew/pacbrew-packages/releases/tags/1.0.0 > "$tmp/release.json"
+          jq -e '[.assets[] | select(.name | test("\\.(tar\\.(gz|xz|bz2|zst)|tgz|zip|7z)$"; "i"))] | if length == 1 then .[0] else error("Expected one SDK snapshot asset") end' "$tmp/release.json" > "$tmp/asset.json"
+          url="$(jq -r .browser_download_url "$tmp/asset.json")"
+          name="$(jq -r .name "$tmp/asset.json")"
+          echo "Using official PacBrew snapshot: $name"
+          curl -fL --retry 3 "$url" -o "$tmp/snapshot"
+          digest="$(jq -r '.digest // empty' "$tmp/asset.json")"
+          if [[ "$digest" == sha256:* ]]; then
+            printf '%s  %s\n' "${digest#sha256:}" "$tmp/snapshot" | sha256sum -c -
+          else
+            sha256sum "$tmp/snapshot"
+          fi
+          mkdir "$tmp/unpacked"
+          bsdtar -xf "$tmp/snapshot" -C "$tmp/unpacked"
+          find "$tmp/unpacked" -path '*/openorbis/cmake/ps4.cmake' -print > "$tmp/locations"
+          test "$(wc -l < "$tmp/locations")" -eq 1
+          sdk="$(dirname "$(dirname "$(cat "$tmp/locations")")")"
+          sudo mkdir -p /opt/pacbrew/ps4
+          sudo cp -a "$sdk" /opt/pacbrew/ps4/openorbis
+          test -s /opt/pacbrew/ps4/openorbis/cmake/ps4.cmake
+
+      - name: Checkout pinned PS4-Kit
+        run: |
+          git clone https://github.com/iHaiDeeZ/ps4-kit.git "$HOME/ps4-kit"
+          git -C "$HOME/ps4-kit" checkout --detach "$PS4_KIT_REV"
+          git -C "$HOME/ps4-kit" rev-parse HEAD
+
+      - name: Build PS4 libraries and emulator
+        run: bash ps4/build-with-kit.sh
+
+      - name: Collect diagnostic logs
+        if: always()
+        run: |
+          mkdir -p diagnostics
+          for d in "$HOME/pcsx2ps4-build/logs" "$HOME/ps4kit-build/logs"; do
+            if [ -d "$d" ]; then cp -a "$d"/. diagnostics/; fi
+          done
+          for f in "$HOME/pcsx2ps4-build/glslang/CMakeFiles/CMakeConfigureLog.yaml" "$HOME/pcsx2ps4-build/link/CMakeFiles/CMakeConfigureLog.yaml"; do
+            if [ -f "$f" ]; then cp "$f" "diagnostics/$(basename "$(dirname "$(dirname "$f")")")-$(basename "$f")"; fi
+          done
+          echo "Source commit: $GITHUB_SHA" > diagnostics/build-info.txt
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ps4-build-diagnostics
+          path: diagnostics/
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: ps4sx2-experimental-eboot
+          path: ~/pcsx2ps4-build/link/pcsx2_eboot/eboot.bin
+          if-no-files-found: error
+          retention-days: 14
