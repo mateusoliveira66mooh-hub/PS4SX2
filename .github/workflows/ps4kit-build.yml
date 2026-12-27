@@ -38,13 +38,16 @@ jobs:
           ld.lld-21 --version
 
       - name: Install PacBrew OpenOrbis snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
           # PacBrew's own release includes the CMake integration omitted by the
           # standalone OpenOrbis archive. This runs only on an isolated runner.
           tmp="$(mktemp -d)"
-          curl -fsSL https://api.github.com/repos/PacBrew/pacbrew-packages/releases/tags/1.0.0 > "$tmp/release.json"
+          gh api repos/PacBrew/pacbrew-packages/releases/tags/1.0.0 > "$tmp/release.json"
+          jq -r '.assets[].name' "$tmp/release.json"
           jq -e '[.assets[] | select(.name | test("\\.(tar\\.(gz|xz|bz2|zst)|tgz|zip|7z)$"; "i"))] | if length == 1 then .[0] else error("Expected one SDK snapshot asset") end' "$tmp/release.json" > "$tmp/asset.json"
           url="$(jq -r .browser_download_url "$tmp/asset.json")"
           name="$(jq -r .name "$tmp/asset.json")"
