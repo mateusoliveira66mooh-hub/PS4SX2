@@ -68,73 +68,13 @@ jobs:
           sudo cp -a "$sdk" /opt/pacbrew/ps4/openorbis
           test -s /opt/pacbrew/ps4/openorbis/cmake/ps4.cmake
 
-      - name: Validate and update public libkernel import stub
-        shell: bash
+      - name: Test JIT import resolver with mock loader
         run: |
-          set -euo pipefail
-          # PacBrew's old link stub lacks three JIT memory imports. The upstream
-          # OpenOrbis headers declare them; use only the public SDK's link stub,
-          # never a console firmware binary. Keep all other PacBrew components.
-          sdk=/opt/pacbrew/ps4/openorbis
-          lib="$sdk/lib/libkernel.so"
-          test -s "$lib"
-          tmp="$(mktemp -d)"
-          trap 'rm -rf "$tmp"' EXIT
-          export LC_ALL=C
-          symbols() {
-              llvm-nm-21 --dynamic --defined-only --format=posix "$1" | awk 'NF >= 2 { print $1 }' | sort -u
-          }
-          required=(
-              sceKernelJitCreateSharedMemory
-              sceKernelJitMapSharedMemory
-              sceKernelJitCreateAliasOfSharedMemory
-          )
-          has_jit() {
-              local list="$1" sym
-              for sym in "${required[@]}"; do
-                  if ! grep -Fxq "$sym" "$list"; then
-                      echo "Missing JIT import: $sym" >&2
-                      return 1
-                  fi
-              done
-          }
-          symbols "$lib" > "$tmp/old.symbols"
-          test -s "$tmp/old.symbols"
-          if has_jit "$tmp/old.symbols"; then
-              echo "PacBrew link stub already exports the required JIT symbols"
-              exit 0
-          fi
-          archive="$tmp/openorbis.tar.gz"
-          curl -fL --retry 3 https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz -o "$archive"
-          echo "3c7cd5bb593ca74fa1c13fd59f3938dc0fc07985167f7275063019e63abe4526  $archive" | sha256sum -c -
-          mkdir "$tmp/unpacked"
-          bsdtar -xf "$archive" -C "$tmp/unpacked"
-          find "$tmp/unpacked" -path '*/lib/libkernel.so' -print > "$tmp/candidates"
-          test "$(wc -l < "$tmp/candidates")" -eq 1
-          candidate="$(cat "$tmp/candidates")"
-          test -s "$candidate"
-          symbols "$candidate" > "$tmp/new.symbols"
-          test -s "$tmp/new.symbols"
-          has_jit "$tmp/new.symbols"
-          # Guard against silently losing imports needed by other PacBrew components.
-          comm -23 "$tmp/old.symbols" "$tmp/new.symbols" > "$tmp/missing.symbols"
-          if [[ -s "$tmp/missing.symbols" ]]; then
-              echo "Upstream link stub does not preserve all PacBrew exports:" >&2
-              cat "$tmp/missing.symbols" >&2
-              exit 1
-          fi
-          elf_identity() {
-              llvm-readelf-21 -h "$1" | grep -E 'Class:|Data:|Type:|Machine:'
-              llvm-readelf-21 -d "$1" | awk '/SONAME/ {print $NF}'
-          }
-          elf_identity "$lib" > "$tmp/old.elf"
-          elf_identity "$candidate" > "$tmp/new.elf"
-          diff -u "$tmp/old.elf" "$tmp/new.elf"
-          sudo cp -a "$lib" "$lib.ps4sx2-original"
-          sudo install -m 0644 "$candidate" "$lib"
-          symbols "$lib" > "$tmp/installed.symbols"
-          has_jit "$tmp/installed.symbols"
-          echo "Installed verified OpenOrbis JIT import stub; console compatibility still needs proper testing."
+          c++ -std=c++20 -Wall -Wextra -Werror ps4/ps4_jit_imports.cpp ps4/tests/test_jit_imports.cpp \
+            -Wl,--wrap=sceKernelJitCreateSharedMemory \
+            -Wl,--wrap=sceKernelJitCreateAliasOfSharedMemory \
+            -Wl,--wrap=sceKernelJitMapSharedMemory -o /tmp/ps4-jit-imports-test
+          /tmp/ps4-jit-imports-test
 
       - name: Checkout pinned PS4-Kit
         run: |

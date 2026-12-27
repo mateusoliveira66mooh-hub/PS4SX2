@@ -47,6 +47,12 @@ string(APPEND CMAKE_EXE_LINKER_FLAGS " -u gethostbyname -u getaddrinfo")
 string(APPEND CMAKE_EXE_LINKER_FLAGS " --error-limit=0")
 
 if (PS4_USE_KIT)
+    # The SDK link stubs do not export these optional JIT APIs. Resolve real
+    # exports at runtime; let the kit's existing probes report unavailable ones.
+    target_sources(pcsx2 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../ps4_jit_imports.cpp")
+    foreach (fn sceKernelJitCreateSharedMemory sceKernelJitCreateAliasOfSharedMemory sceKernelJitMapSharedMemory)
+        target_link_options(pcsx2 PRIVATE --wrap=${fn})
+    endforeach ()
     ps4_kit_link_mesa(pcsx2)
     # Keep PCSX2's VK_KHR_display wrapper from Makefile.ps4, not the kit's
     # headless-surface presenter. The static RADV libraries remain linked.
