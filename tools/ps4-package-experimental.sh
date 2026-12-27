@@ -43,7 +43,7 @@ find "$stage" -mindepth 1 -type d -empty -delete
 # (no forced PS4 Pro/NEO mode). Preserve the repo's existing title ID.
 title_id=PCSX00002
 content_id=IV0000-PCSX00002_00-PCSX2PS400000000
-version=00.01
+version=00.02
 sfo="$stage/sce_sys/param.sfo"
 "$PKGTOOL" sfo_new "$sfo"
 set_entry() { "$PKGTOOL" sfo_setentry "$sfo" "$1" --type "$2" --maxsize "$3" --value "$4" >/dev/null; }
@@ -54,7 +54,7 @@ set_entry SYSTEM_VER Integer 4 0
 set_entry APP_VER Utf8 8 "$version"
 set_entry CONTENT_ID Utf8 48 "$content_id"
 set_entry DOWNLOAD_DATA_SIZE Integer 4 0
-set_entry TITLE Utf8 128 "PS4SX2 Experimental"
+set_entry TITLE Utf8 128 "PS2Online"
 set_entry TITLE_ID Utf8 12 "$title_id"
 set_entry VERSION Utf8 8 "$version"
 

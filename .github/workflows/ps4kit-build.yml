@@ -5,6 +5,7 @@ on:
     branches: [ps4kit-build-ci]
     paths:
       - 'ps4/**'
+      - 'ps5/frontend/fe_app.cpp'
       - '.github/workflows/ps4kit-build.yml'
   workflow_dispatch:
 
