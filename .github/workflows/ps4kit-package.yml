@@ -1,0 +1,111 @@
+name: PS4SX2 experimental PKG
+
+on:
+  push:
+    branches: [ps4kit-build-ci]
+    paths:
+      - '.github/workflows/ps4kit-package.yml'
+      - 'tools/ps4-package-experimental.sh'
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: Successful PS4SX2 experimental build run ID
+        required: true
+        default: '52158175148'
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  package:
+    if: github.ref == 'refs/heads/ps4kit-build-ci'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      BUILD_RUN_ID: ${{ inputs.build_run_id || '52158175148' }}
+      PS4_KIT_REV: a59130492a134443ba7ce747e56968127fe11142
+      DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: 1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Verify successful experimental build and artifact
+        id: verified
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$BUILD_RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID" > "$RUNNER_TEMP/build.json"
+          jq -e --arg repo "$GITHUB_REPOSITORY" '
+            .head_repository.full_name == $repo and
+            .head_branch == "ps4kit-build-ci" and
+            .path == ".github/workflows/ps4kit-build.yml" and
+            .status == "completed" and .conclusion == "success"
+          ' "$RUNNER_TEMP/build.json" >/dev/null
+          sha="$(jq -er '.head_sha | select(test("^[0-9a-f]{40}$"))' "$RUNNER_TEMP/build.json")"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID/artifacts" > "$RUNNER_TEMP/artifacts.json"
+          jq -e '[.artifacts[] | select(.name == "ps4sx2-experimental-eboot" and .expired == false and .size_in_bytes > 0)] | length == 1' "$RUNNER_TEMP/artifacts.json" >/dev/null
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: ps4sx2-experimental-eboot
+          path: downloaded
+          run-id: ${{ env.BUILD_RUN_ID }}
+          github-token: ${{ github.token }}
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.verified.outputs.sha }}
+          path: built-source
+          persist-credentials: false
+          sparse-checkout: |
+            ps4/sce_sys
+            bin/resources
+
+      - name: Install public SDK packaging tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          gh api repos/PacBrew/pacbrew-packages/releases/tags/1.0.0 > "$tmp/release.json"
+          jq -e '[.assets[] | select(.name | test("\\.(tar\\.(gz|xz|bz2|zst)|tgz|zip|7z)$"; "i"))] | if length == 1 then .[0] else error("Expected one SDK snapshot asset") end' "$tmp/release.json" > "$tmp/asset.json"
+          curl -fL --retry 3 "$(jq -r .browser_download_url "$tmp/asset.json")" -o "$tmp/snapshot"
+          digest="$(jq -r '.digest // empty' "$tmp/asset.json")"
+          if [[ "$digest" == sha256:* ]]; then
+            printf '%s  %s\n' "${digest#sha256:}" "$tmp/snapshot" | sha256sum -c -
+          fi
+          mkdir "$tmp/unpacked"
+          sudo apt-get update -qq
+          sudo apt-get install -y libarchive-tools
+          bsdtar -xf "$tmp/snapshot" -C "$tmp/unpacked"
+          mapfile -t locations < <(find "$tmp/unpacked" -path '*/openorbis/bin/linux/PkgTool.Core' -type f)
+          [[ "${#locations[@]}" == 1 ]]
+          sdk="$(dirname "$(dirname "$(dirname "${locations[0]}")")")"
+          test -x "$sdk/bin/linux/create-gp4"
+          test -x "$sdk/bin/linux/PkgTool.Core"
+          echo "OPENORBIS=$sdk" >> "$GITHUB_ENV"
+          curl -fL --retry 3 "https://raw.githubusercontent.com/iHaiDeeZ/ps4-kit/$PS4_KIT_REV/scripts/gp4-fix-dirs.py" -o "$RUNNER_TEMP/gp4-fix-dirs.py"
+
+      - name: Build homebrew-only experimental package
+        env:
+          SOURCE_SHA: ${{ steps.verified.outputs.sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p package-output
+          bash tools/ps4-package-experimental.sh downloaded/eboot.bin built-source package-output "$RUNNER_TEMP/gp4-fix-dirs.py"
+          printf 'Build run: %s\nSource commit: %s\nPackage workflow commit: %s\n' "$BUILD_RUN_ID" "$SOURCE_SHA" "$GITHUB_SHA" > package-output/build-info.txt
+          printf 'Experimental homebrew. Not tested on hardware. No BIOS or game images included.\nSource: https://github.com/%s/tree/%s\n' "$GITHUB_REPOSITORY" "$SOURCE_SHA" > package-output/README.txt
+          (cd package-output && sha256sum *.pkg > SHA256SUMS.txt)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ps4sx2-experimental-pkg
+          path: package-output/
+          if-no-files-found: error
+          retention-days: 14
