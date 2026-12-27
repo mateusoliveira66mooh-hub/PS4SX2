@@ -43,6 +43,10 @@ namespace
 {
 constexpr uint32_t kWidth = 1920, kHeight = 1080, kRefreshMilliHz = 60000;
 constexpr uint32_t kImages = 3;
+// ABI values from OpenOrbis orbis/_types/video.h. The PacBrew SDK snapshot
+// omits these enum names; keep local names rather than redefining SDK enums.
+constexpr uint32_t kVideoOutTilingLinear = 0x1;
+constexpr uint32_t kVideoOutFlipHsync = 2;
 constexpr VkDeviceSize kBufferAlign = 2 << 20; // VideoOut buffers: 2 MiB aligned
 
 // Non-dispatchable handles of the one display, its mode and plane.
@@ -616,7 +620,7 @@ VKAPI_ATTR VkResult VKAPI_CALL CreateSwapchainKHR(
 	}
 
 	OrbisVideoOutBufferAttribute attribute;
-	sceVideoOutSetBufferAttribute(&attribute, pixel_format, ORBIS_VIDEO_OUT_TILING_MODE_LINEAR, 0, sc->extent.width,
+	sceVideoOutSetBufferAttribute(&attribute, pixel_format, kVideoOutTilingLinear, 0, sc->extent.width,
 		sc->extent.height, pitch);
 	RetryRetired();
 	int group = 0;
@@ -894,7 +898,8 @@ VKAPI_ATTR VkResult VKAPI_CALL QueuePresentKHR(VkQueue queue, const VkPresentInf
 		{
 			const uint32_t image = info->pImageIndices[n];
 			const unsigned mode =
-				sc->present_mode == VK_PRESENT_MODE_FIFO_KHR ? ORBIS_VIDEO_OUT_FLIP_VSYNC : ORBIS_VIDEO_OUT_FLIP_HSYNC;
+				sc->present_mode == VK_PRESENT_MODE_FIFO_KHR ? static_cast<uint32_t>(ORBIS_VIDEO_OUT_FLIP_VSYNC) :
+				                                             kVideoOutFlipHsync;
 			const int64_t arg = ++s_flip_arg;
 			int flip = ac_ps4_submit_flip(s_video, static_cast<unsigned>(sc->first) + image, mode, arg);
 			if (flip != 0)
