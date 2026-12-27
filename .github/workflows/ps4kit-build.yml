@@ -85,6 +85,53 @@ jobs:
       - name: Build PS4 libraries and emulator
         run: bash ps4/build-with-kit.sh
 
+      # AI-assisted: retain symbols for hardware EE profiles. This is the
+      # unstripped link output, not the console's BIOS or any game data.
+      - name: Collect matching executable symbols
+        continue-on-error: true
+        id: symbols
+        run: |
+          set -euo pipefail
+          link="$HOME/pcsx2ps4-build/link"
+          test -s "$link/pcsx2"
+          test -s "$link/pcsx2_eboot/eboot.bin"
+          mkdir -p symbols
+          llvm-nm-21 -C -n --defined-only "$link/pcsx2" > symbols/pcsx2-nm.txt
+          grep -F 'OrbisEEProfStart(' symbols/pcsx2-nm.txt
+          sha256sum "$link/pcsx2_eboot/eboot.bin" > symbols/eboot-sha256.txt
+          # Hash the actual executable segment: SELF metadata may vary between
+          # builds even when the code is identical. Compare before mapping an
+          # old profile to new symbols.
+          python3 - "$link/pcsx2_eboot/eboot.bin" > symbols/eboot-text-sha256.txt <<'PY'
+          import hashlib, struct, sys
+          from pathlib import Path
+          b = Path(sys.argv[1]).read_bytes()
+          if b[:4] != bytes.fromhex('4f153d1d'):
+              raise SystemExit('unexpected SELF header')
+          elf = b.find(bytes.fromhex('7f454c46'), 32, 65536)
+          if elf < 0 or (elf - 32) % 32:
+              raise SystemExit('missing ELF header')
+          for off in range(32, elf, 32):
+              flags, pos, size, raw = struct.unpack_from('<QQQQ', b, off)
+              # SELF data entry for executable ELF PHDR 0, uncompressed.
+              if flags == 0x2804:
+                  if not size or raw != size or pos + size > len(b):
+                      raise SystemExit('unexpected text segment')
+                  print(hashlib.sha256(b[pos:pos+size]).hexdigest())
+                  break
+          else:
+              raise SystemExit('executable segment not found')
+          PY
+          echo "Source commit: $GITHUB_SHA" > symbols/build-info.txt
+
+      - uses: actions/upload-artifact@v4
+        if: steps.symbols.outcome == 'success'
+        with:
+          name: ps4sx2-executable-symbols
+          path: symbols/
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Collect diagnostic logs
         if: always()
         run: |
