@@ -31,6 +31,20 @@ int g_counter_cache_ignores = 0;
 
 MULTI_ISA_UNSHARED_START
 
+// PS4 links without LTO. Avoid an out-of-line GetMemPtr call in the mixer (AI-assisted).
+// Match its range assumption and address arithmetic; all call sites remain unchanged.
+static __forceinline s16* MixerGetMemPtr(u32 addr)
+{
+#if defined(ORBIS_PS4)
+#ifndef DEBUG_FAST
+	pxAssume(addr < 0x100000);
+#endif
+	return _spu2mem + addr;
+#else
+	return GetMemPtr(addr);
+#endif
+}
+
 static const s32 tbl_XA_Factor[16][2] =
 	{
 		{0, 0},
@@ -135,7 +149,7 @@ static __forceinline void GetNextDataBuffered(V_Core& thiscore, uint voiceidx)
 			}
 
 
-			s16* memptr = GetMemPtr(vc.NextA & 0xFFFF8);
+			s16* memptr = MixerGetMemPtr(vc.NextA & 0xFFFF8);
 			XA_decode_block(vc.SBuffer, memptr, vc.Prev1, vc.Prev2);
 		}
 	}
@@ -179,7 +193,7 @@ static __forceinline void UpdateBlockHeader(V_Core& thiscore, uint voiceidx)
 		if (Cores[i].IRQEnable && Cores[i].IRQA == (vc.NextA & 0xFFFF8))
 			SetIrqCall(i);
 
-	s16* memptr = GetMemPtr(vc.NextA & 0xFFFF8);
+	s16* memptr = MixerGetMemPtr(vc.NextA & 0xFFFF8);
 	vc.LoopFlags = *memptr >> 8; // grab loop flags from the upper byte.
 
 	if ((vc.LoopFlags & XAFLAG_LOOP_START) && !vc.LoopMode)
@@ -364,7 +378,7 @@ static __forceinline void spu2M_WriteFast(u32 addr, s16 value)
 #ifndef DEBUG_FAST
 	pxAssume(addr < SPU2_DYN_MEMLINE);
 #endif
-	*GetMemPtr(addr) = value;
+	*MixerGetMemPtr(addr) = value;
 }
 
 

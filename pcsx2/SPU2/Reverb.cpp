@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0+
 
 #include "SPU2/defs.h"
+#if defined(ORBIS_PS4)
+#include "SPU2/ReverbIndexPS4.h"
+#endif
 #include "GS/GSVector.h"
 
 #include "common/Console.h"
@@ -71,25 +74,40 @@ StereoOut32 V_Core::DoReverb(StereoOut32 Input)
 
 	bool R = Cycles & 1;
 
+#if defined(ORBIS_PS4)
+	// Reuse one exact reciprocal instead of dividing for every tap (AI-assisted).
+	// These unsigned operations retain the original wrap and RAM address mask.
+	const u32 start = EffectsStartA & 0x3f'ffff;
+	const u32 end = (EffectsEndA & 0x3f'ffff) | 0xffff;
+	const u32 length = (end - start) + 1;
+	const u32 cycle = Cycles >> 1;
+	const SPU2PS4::ReverbModulo reduction(length);
+	const auto index = [&](u32 offset) -> u32 {
+		return (start + reduction.Reduce(cycle + offset)) & 0xf'ffff;
+	};
+#else
+	const auto index = [&](s32 offset) -> u32 { return RevbGetIndexer(offset); };
+#endif
+
 	// Calculate the read/write addresses we'll be needing for this session of reverb.
 
-	const u32 same_src = RevbGetIndexer(R ? Revb.SAME_R_SRC : Revb.SAME_L_SRC);
-	const u32 same_dst = RevbGetIndexer(R ? Revb.SAME_R_DST : Revb.SAME_L_DST);
-	const u32 same_prv = RevbGetIndexer(R ? Revb.SAME_R_DST - 1 : Revb.SAME_L_DST - 1);
+	const u32 same_src = index(R ? Revb.SAME_R_SRC : Revb.SAME_L_SRC);
+	const u32 same_dst = index(R ? Revb.SAME_R_DST : Revb.SAME_L_DST);
+	const u32 same_prv = index(R ? Revb.SAME_R_DST - 1 : Revb.SAME_L_DST - 1);
 
-	const u32 diff_src = RevbGetIndexer(R ? Revb.DIFF_L_SRC : Revb.DIFF_R_SRC);
-	const u32 diff_dst = RevbGetIndexer(R ? Revb.DIFF_R_DST : Revb.DIFF_L_DST);
-	const u32 diff_prv = RevbGetIndexer(R ? Revb.DIFF_R_DST - 1 : Revb.DIFF_L_DST - 1);
+	const u32 diff_src = index(R ? Revb.DIFF_L_SRC : Revb.DIFF_R_SRC);
+	const u32 diff_dst = index(R ? Revb.DIFF_R_DST : Revb.DIFF_L_DST);
+	const u32 diff_prv = index(R ? Revb.DIFF_R_DST - 1 : Revb.DIFF_L_DST - 1);
 
-	const u32 comb1_src = RevbGetIndexer(R ? Revb.COMB1_R_SRC : Revb.COMB1_L_SRC);
-	const u32 comb2_src = RevbGetIndexer(R ? Revb.COMB2_R_SRC : Revb.COMB2_L_SRC);
-	const u32 comb3_src = RevbGetIndexer(R ? Revb.COMB3_R_SRC : Revb.COMB3_L_SRC);
-	const u32 comb4_src = RevbGetIndexer(R ? Revb.COMB4_R_SRC : Revb.COMB4_L_SRC);
+	const u32 comb1_src = index(R ? Revb.COMB1_R_SRC : Revb.COMB1_L_SRC);
+	const u32 comb2_src = index(R ? Revb.COMB2_R_SRC : Revb.COMB2_L_SRC);
+	const u32 comb3_src = index(R ? Revb.COMB3_R_SRC : Revb.COMB3_L_SRC);
+	const u32 comb4_src = index(R ? Revb.COMB4_R_SRC : Revb.COMB4_L_SRC);
 
-	const u32 apf1_src = RevbGetIndexer(R ? (Revb.APF1_R_DST - Revb.APF1_SIZE) : (Revb.APF1_L_DST - Revb.APF1_SIZE));
-	const u32 apf1_dst = RevbGetIndexer(R ? Revb.APF1_R_DST : Revb.APF1_L_DST);
-	const u32 apf2_src = RevbGetIndexer(R ? (Revb.APF2_R_DST - Revb.APF2_SIZE) : (Revb.APF2_L_DST - Revb.APF2_SIZE));
-	const u32 apf2_dst = RevbGetIndexer(R ? Revb.APF2_R_DST : Revb.APF2_L_DST);
+	const u32 apf1_src = index(R ? (Revb.APF1_R_DST - Revb.APF1_SIZE) : (Revb.APF1_L_DST - Revb.APF1_SIZE));
+	const u32 apf1_dst = index(R ? Revb.APF1_R_DST : Revb.APF1_L_DST);
+	const u32 apf2_src = index(R ? (Revb.APF2_R_DST - Revb.APF2_SIZE) : (Revb.APF2_L_DST - Revb.APF2_SIZE));
+	const u32 apf2_dst = index(R ? Revb.APF2_R_DST : Revb.APF2_L_DST);
 
 	// -----------------------------------------
 	//          Optimized IRQ Testing !

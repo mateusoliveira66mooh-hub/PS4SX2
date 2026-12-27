@@ -5,6 +5,7 @@ on:
     branches: [ps4kit-build-ci]
     paths:
       - 'ps4/**'
+      - 'pcsx2/SPU2/**'
       - 'ps5/frontend/fe_app.cpp'
       - '.github/workflows/ps4kit-build.yml'
   workflow_dispatch:
@@ -76,6 +77,11 @@ jobs:
             -Wl,--wrap=sceKernelJitCreateAliasOfSharedMemory \
             -Wl,--wrap=sceKernelJitMapSharedMemory -o /tmp/ps4-jit-imports-test
           /tmp/ps4-jit-imports-test
+
+      - name: Test exact PS4 reverb address reduction
+        run: |
+          c++ -std=c++20 -O2 -Wall -Wextra -Werror ps4/tests/test_reverb_index.cpp -o /tmp/ps4-reverb-index-test
+          /tmp/ps4-reverb-index-test
 
       - name: Checkout pinned PS4-Kit
         run: |
