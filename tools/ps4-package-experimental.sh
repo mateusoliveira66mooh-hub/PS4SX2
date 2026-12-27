@@ -11,13 +11,14 @@ out="$(realpath "$3")"
 fixer="$(realpath "$4")"
 : "${OPENORBIS:?Provide the public OpenOrbis SDK}"
 tools="$OPENORBIS/bin/linux"
+PKGTOOL="${PKGTOOL:-$tools/PkgTool.Core}"
 export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
 
 test -s "$eboot"
 test -s "$src/ps4/sce_sys/icon0.png"
 test -s "$src/bin/resources/GameIndex.yaml"
 test -s "$fixer"
-test -x "$tools/PkgTool.Core"
+test -x "$PKGTOOL"
 test -x "$tools/create-gp4"
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
@@ -44,8 +45,8 @@ title_id=PCSX00002
 content_id=IV0000-PCSX00002_00-PCSX2PS400000000
 version=00.01
 sfo="$stage/sce_sys/param.sfo"
-"$tools/PkgTool.Core" sfo_new "$sfo"
-set_entry() { "$tools/PkgTool.Core" sfo_setentry "$sfo" "$1" --type "$2" --maxsize "$3" --value "$4" >/dev/null; }
+"$PKGTOOL" sfo_new "$sfo"
+set_entry() { "$PKGTOOL" sfo_setentry "$sfo" "$1" --type "$2" --maxsize "$3" --value "$4" >/dev/null; }
 set_entry APP_TYPE Integer 4 1
 set_entry ATTRIBUTE Integer 4 0x2
 set_entry CATEGORY Utf8 4 gd
@@ -61,7 +62,7 @@ set_entry VERSION Utf8 8 "$version"
     cd "$stage"
     "$tools/create-gp4" -out pkg.gp4 --content-id="$content_id" --path .
     python3 "$fixer" pkg.gp4
-    "$tools/PkgTool.Core" pkg_build pkg.gp4 "$out"
+    "$PKGTOOL" pkg_build pkg.gp4 "$out"
 )
 pkg="$out/$content_id.pkg"
 test -s "$pkg"
