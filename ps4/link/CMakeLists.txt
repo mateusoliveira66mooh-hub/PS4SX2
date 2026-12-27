@@ -10,7 +10,14 @@ if (NOT CMAKE_BUILD_TYPE)
 endif ()
 
 set(PS4_PORT_DIR "$ENV{HOME}/cemups4" CACHE PATH "CEMUPS4 checkout (toolchain/ and port/)")
-include(${PS4_PORT_DIR}/toolchain/ps4-love-style.cmake)
+option(PS4_USE_KIT "Link against ps4-kit instead of legacy CEMUPS4" OFF)
+if (PS4_USE_KIT)
+    # The emulator provides its own VK_KHR_display presenter and NFS layer.
+    set(PS4_KIT_NETFS OFF CACHE BOOL "" FORCE)
+    include("${PS4_PORT_DIR}/ps4-kit.cmake")
+else ()
+    include("${PS4_PORT_DIR}/toolchain/ps4-love-style.cmake")
+endif ()
 
 set(PCSX2_OBJECTS_FILE "" CACHE FILEPATH "objects.txt written by Makefile.ps4")
 if (NOT EXISTS "${PCSX2_OBJECTS_FILE}")
@@ -39,7 +46,16 @@ string(APPEND CMAKE_EXE_LINKER_FLAGS " -u gethostbyname -u getaddrinfo")
 # Every undefined name at once (the PS5-only calls), not the first 20.
 string(APPEND CMAKE_EXE_LINKER_FLAGS " --error-limit=0")
 
-ps4_link_mesa(pcsx2)  # RADV on GNM
+if (PS4_USE_KIT)
+    ps4_kit_link_mesa(pcsx2)
+    # Keep PCSX2's VK_KHR_display wrapper from Makefile.ps4, not the kit's
+    # headless-surface presenter. The static RADV libraries remain linked.
+    get_target_property(_pcsx2_sources pcsx2 SOURCES)
+    list(REMOVE_ITEM _pcsx2_sources "${PS4_KIT_DIR}/gpu/ps4_vk_wsi.cpp")
+    set_property(TARGET pcsx2 PROPERTY SOURCES "${_pcsx2_sources}")
+else ()
+    ps4_link_mesa(pcsx2)
+endif ()
 # paraLLEl-GS and the Granite libraries under it (ps4/build-pgs.sh; Makefile.ps4 PGS=1), when they were built.
 set(PGS_LIBS_FILE "$ENV{HOME}/pcsx2ps4-build/pgs/libs.txt" CACHE FILEPATH "libs.txt written by ps4/build-pgs.sh")
 if (EXISTS "${PGS_LIBS_FILE}")
@@ -52,4 +68,8 @@ target_link_libraries(pcsx2 PRIVATE
                       ${PS4_SYSROOT}/lib/libglslang-default-resource-limits.a
                       z SceSysmodule SceSystemService SceUserService SceVideoOut SceAudioOut ScePad SceNet SceNetCtl
                       SceRandom SceSsl SceHttp SceImeDialog SceCommonDialog SceMouse SceKeyboard pthread)
-ps4_add_eboot(pcsx2)
+if (PS4_USE_KIT)
+    ps4_kit_app(pcsx2)
+else ()
+    ps4_add_eboot(pcsx2)
+endif ()
