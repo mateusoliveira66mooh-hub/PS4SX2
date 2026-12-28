@@ -117,6 +117,10 @@ jobs:
           SOURCE_SHA: ${{ steps.verified.outputs.sha }}
         run: |
           set -euo pipefail
+          # Pin the verified executable and original artwork for the 00.03 test package (AI-assisted).
+          if [[ "$BUILD_RUN_ID" == '52191331511' ]]; then
+            printf '%s  %s\n' '7d196a2c32bf18d8793374733199a757d15db7b8ca481d4931f7074cd55dbc93' downloaded/eboot.bin '73a893630527e915cb1e76d3c6d837040e6b1e13a608670b00fba70c28a0472a' tools/branding/ps2online-icon.png | sha256sum -c -
+          fi
           mkdir -p package-output
           bash tools/ps4-package-experimental.sh downloaded/eboot.bin built-source package-output "$RUNNER_TEMP/gp4-fix-dirs.py"
           printf 'Build run: %s\nSource commit: %s\nPackage workflow commit: %s\n' "$BUILD_RUN_ID" "$SOURCE_SHA" "$GITHUB_SHA" > package-output/build-info.txt
