@@ -639,9 +639,9 @@ void App::Build(FrameDesc& f, const std::string& clock)
 	// Wordmark (vk-285-50: PS5SX2, "SX2" in the glow's colour) and the author's handles under it.
 	float x = margin;
 #if defined(ORBIS_PS4)
-	// PS2Online branding for this PS4 fork (AI-assisted); keep upstream author credits below.
-	x += m_fonts->AddText(ui, "PS2", x, 150.0f * k, 60.0f * k, white, 0.8f);
-	m_fonts->AddText(ui, "Online", x + 2.0f * k, 150.0f * k, 60.0f * k, accent, 0.8f);
+	// ps2.online branding for this PS4 fork (AI-assisted); keep upstream author credits below.
+	x += m_fonts->AddText(ui, "ps2.", x, 150.0f * k, 60.0f * k, white, 0.8f);
+	m_fonts->AddText(ui, "online", x + 2.0f * k, 150.0f * k, 60.0f * k, accent, 0.8f);
 #else
 	x += m_fonts->AddText(ui, "PS5", x, 150.0f * k, 60.0f * k, white, 0.8f);
 	m_fonts->AddText(ui, "SX2", x + 2.0f * k, 150.0f * k, 60.0f * k, accent, 0.8f);

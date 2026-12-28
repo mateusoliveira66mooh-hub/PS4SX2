@@ -6,6 +6,9 @@
 #include "Host.h"
 #include "R3000A.h"
 #include "BaseblockEx.h"
+#if defined(ORBIS_PS4)
+#include "IOPClearRange.h"
+#endif
 #include "R5900OpcodeTables.h"
 #include "IopBios.h"
 #include "IopHw.h"
@@ -1169,7 +1172,14 @@ static __fi u32 psxRecClearMem(u32 pc)
 static __fi void recClearIOP(u32 Addr, u32 Size)
 {
 	u32 pc = Addr;
-	while (pc < Addr + Size * 4)
+#if defined(ORBIS_PS4)
+	// g_psxMaxRecMem changes only during compilation/reset, not invalidation.
+	// The skipped addresses would all return 4 without clearing anything.
+	const u32 end = IOPClearRangeEnd(Addr, Size, g_psxMaxRecMem);
+#else
+	const u32 end = Addr + Size * 4;
+#endif
+	while (pc < end)
 		pc += PSXREC_CLEARM(pc);
 }
 

@@ -6,6 +6,9 @@
 #include "SPU2/defs.h"
 #include "SPU2/spu2.h"
 #include "SPU2/interpolate_table.h"
+#if defined(ORBIS_PS4)
+#include "SPU2/MixerFifo.h"
+#endif
 
 #include "common/Assertions.h"
 
@@ -156,10 +159,14 @@ static __forceinline void GetNextDataBuffered(V_Core& thiscore, uint voiceidx)
 
 	// Get the sample index for NextA, we have to subtract 1 to ignore the loop header
 	int sampleIdx = ((vc.NextA % pcm_WordsPerBlock) - 1) * 4;
+#if defined(ORBIS_PS4)
+	SPU2MixerFifo::CopyFour(vc.DecodeFifo, vc.DecPosWrite, vc.SBuffer + sampleIdx);
+#else
 	for (int i = 0; i < 4; i++)
 	{
 		vc.DecodeFifo[(vc.DecPosWrite + i) % 32] = vc.SBuffer[sampleIdx + i];
 	}
+#endif
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////
@@ -303,6 +310,9 @@ static __forceinline s32 GetVoiceValues(V_Core& thiscore, uint voiceidx)
 	V_Voice& vc(thiscore.Voices[voiceidx]);
 
 	int phase = (vc.SP & 0x0ff0) >> 4;
+#if defined(ORBIS_PS4)
+	return SPU2MixerFifo::Interpolate(vc.DecodeFifo, vc.DecPosRead, interpTable[phase].data());
+#else
 	s32 out = 0;
 	out += (interpTable[phase][0] * vc.DecodeFifo[(vc.DecPosRead + 0) % 32]) >> 15;
 	out += (interpTable[phase][1] * vc.DecodeFifo[(vc.DecPosRead + 1) % 32]) >> 15;
@@ -310,6 +320,7 @@ static __forceinline s32 GetVoiceValues(V_Core& thiscore, uint voiceidx)
 	out += (interpTable[phase][3] * vc.DecodeFifo[(vc.DecPosRead + 3) % 32]) >> 15;
 
 	return out;
+#endif
 }
 
 // This is Dr. Hell's noise algorithm as implemented in pcsxr
