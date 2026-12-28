@@ -15,7 +15,18 @@ PKGTOOL="${PKGTOOL:-$tools/PkgTool.Core}"
 export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
 
 test -s "$eboot"
-test -s "$src/ps4/sce_sys/icon0.png"
+branding="$(dirname "$(realpath "$0")")/branding/ps2online-icon.png"
+test -s "$branding"
+# Original app icon, supplied by the packaging checkout (AI-assisted).
+python3 - "$branding" <<'PY'
+import struct, sys
+with open(sys.argv[1], "rb") as f:
+    header = f.read(29)
+assert header[:8] == b"\x89PNG\r\n\x1a\n" and header[12:16] == b"IHDR"
+assert struct.unpack(">II", header[16:24]) == (512, 512)
+assert header[24:29] == bytes((8, 2, 0, 0, 0)), "Expected RGB8 non-interlaced PNG"
+PY
+sha256sum "$branding"
 test -s "$src/bin/resources/GameIndex.yaml"
 test -s "$fixer"
 test -x "$PKGTOOL"
@@ -24,7 +35,7 @@ stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/sce_sys"
 cp "$eboot" "$stage/eboot.bin"
-cp "$src/ps4/sce_sys/icon0.png" "$stage/sce_sys/"
+cp "$branding" "$stage/sce_sys/icon0.png"
 # Copy only known resource types from the exact build's source tree.
 cp -R "$src/bin/resources" "$stage/resources"
 # Optional achievement sounds are not needed for first-boot testing.
@@ -43,7 +54,7 @@ find "$stage" -mindepth 1 -type d -empty -delete
 # (no forced PS4 Pro/NEO mode). Preserve the repo's existing title ID.
 title_id=PCSX00002
 content_id=IV0000-PCSX00002_00-PCSX2PS400000000
-version=00.02
+version=00.03
 sfo="$stage/sce_sys/param.sfo"
 "$PKGTOOL" sfo_new "$sfo"
 set_entry() { "$PKGTOOL" sfo_setentry "$sfo" "$1" --type "$2" --maxsize "$3" --value "$4" >/dev/null; }
@@ -54,7 +65,7 @@ set_entry SYSTEM_VER Integer 4 0
 set_entry APP_VER Utf8 8 "$version"
 set_entry CONTENT_ID Utf8 48 "$content_id"
 set_entry DOWNLOAD_DATA_SIZE Integer 4 0
-set_entry TITLE Utf8 128 "PS2Online"
+set_entry TITLE Utf8 128 "ps2.online"
 set_entry TITLE_ID Utf8 12 "$title_id"
 set_entry VERSION Utf8 8 "$version"
 
