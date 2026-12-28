@@ -164,6 +164,46 @@ public:
 
 	__fi u32 size() const { return _Size; }
 
+	// PS4 (AI-assisted): search chunk keys directly, then search only that chunk.
+	// Preserve LastIndex's historical result of 0 when the key precedes the first block.
+	int LastIndex(u32 startpc) const
+	{
+		if (chunks.empty())
+			return -1;
+		size_t lo = 0, hi = chunks.size();
+		while (lo < hi)
+		{
+			const size_t mid = (lo + hi) >> 1;
+			if (chunks[mid]->entries[0].startpc <= startpc)
+				lo = mid + 1;
+			else
+				hi = mid;
+		}
+		const size_t c = lo ? lo - 1 : 0;
+		const Chunk* k = chunks[c];
+		const auto* end = std::upper_bound(k->entries, k->entries + k->count, startpc,
+			[](u32 pc, const BASEBLOCKEX& block) { return pc < block.startpc; });
+		UpdateCounts();
+		return first_index[c] + static_cast<int>(end == k->entries ? 0 : end - k->entries - 1);
+	}
+
+	// Visit relevant blocks in sorted order without a binary search per entry.
+	// The visitor must not mutate the array. Needs proper testing on hardware.
+	template <typename Visitor>
+	void ForEachBefore(u32 limit, Visitor&& visitor) const
+	{
+		for (const Chunk* k : chunks)
+		{
+			for (s32 i = 0; i < k->count; i++)
+			{
+				const BASEBLOCKEX& block = k->entries[i];
+				if (block.startpc >= limit)
+					return;
+				visitor(block);
+			}
+		}
+	}
+
 	// Removes the entries [first, last).
 	void erase(s32 first, s32 last)
 	{
@@ -318,6 +358,13 @@ public:
 
 	BASEBLOCKEX* New(u32 startpc, uptr fnptr);
 	int LastIndex(u32 startpc) const;
+#ifdef ORBIS_PS4
+	template <typename Visitor>
+	void ForEachBefore(u32 limit, Visitor&& visitor) const
+	{
+		blocks.ForEachBefore(limit, visitor);
+	}
+#endif
 	//BASEBLOCKEX* GetByX86(uptr ip);
 
 	__fi int Index(u32 startpc) const

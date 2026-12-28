@@ -14,6 +14,9 @@ BASEBLOCKEX* BaseBlocks::New(u32 startpc, uptr fnptr)
 
 int BaseBlocks::LastIndex(u32 startpc) const
 {
+#ifdef ORBIS_PS4
+	return blocks.LastIndex(startpc);
+#else
 	if (0 == blocks.size())
 		return -1;
 
@@ -30,6 +33,7 @@ int BaseBlocks::LastIndex(u32 startpc) const
 	}
 
 	return imin;
+#endif
 }
 
 #if 0

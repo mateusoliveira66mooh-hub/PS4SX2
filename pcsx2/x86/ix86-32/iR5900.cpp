@@ -1126,6 +1126,24 @@ void recClear(u32 addr, u32 size)
 
 	upperextent = std::min(upperextent, ceiling);
 
+#if defined(ORBIS_PS4)
+	// (AI-assisted) The sanity check formerly searched the chunk index once for
+	// every compiled block, even those beyond the invalidated range. Preserve
+	// both overlap predicates and the current-block exclusion, including u32
+	// wrap of the end, while walking contiguous entries only.
+	const u32 end = addr + size * 4;
+	recBlocks.ForEachBefore(std::max(addr, end), [&](const BASEBLOCKEX& block)
+	{
+		const u32 blockend = block.startpc + block.size * 4;
+		if (((block.startpc >= addr && block.startpc < end) ||
+			 (block.startpc < addr && blockend > addr)) &&
+			s_pCurBlock != PC_GETBLOCK(block.startpc)) [[unlikely]]
+		{
+			Console.Error("[EE] Impossible block clearing failure");
+			pxFail("[EE] Impossible block clearing failure");
+		}
+	});
+#else
 	for (int i = 0; (pexblock = recBlocks[i]); i++)
 	{
 		if (s_pCurBlock == PC_GETBLOCK(pexblock->startpc))
@@ -1137,6 +1155,7 @@ void recClear(u32 addr, u32 size)
 			pxFail("[EE] Impossible block clearing failure");
 		}
 	}
+#endif
 
 	if (upperextent > lowerextent)
 		ClearRecLUT(PC_GETBLOCK(lowerextent), upperextent - lowerextent);
