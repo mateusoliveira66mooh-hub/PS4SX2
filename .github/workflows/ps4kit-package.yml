@@ -121,6 +121,8 @@ jobs:
           bash tools/ps4-package-experimental.sh downloaded/eboot.bin built-source package-output "$RUNNER_TEMP/gp4-fix-dirs.py"
           printf 'Build run: %s\nSource commit: %s\nPackage workflow commit: %s\n' "$BUILD_RUN_ID" "$SOURCE_SHA" "$GITHUB_SHA" > package-output/build-info.txt
           printf 'Experimental homebrew. Not tested on hardware. No BIOS or game images included.\nSource: https://github.com/%s/tree/%s\n' "$GITHUB_REPOSITORY" "$SOURCE_SHA" > package-output/README.txt
+          # Record the exact executable and branding bytes used by this package (AI-assisted).
+          sha256sum downloaded/eboot.bin tools/branding/ps2online-icon.png > package-output/INPUT-SHA256SUMS.txt
           (cd package-output && sha256sum *.pkg > SHA256SUMS.txt)
 
       - uses: actions/upload-artifact@v4
