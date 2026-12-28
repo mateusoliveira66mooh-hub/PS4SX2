@@ -11,7 +11,7 @@ on:
       build_run_id:
         description: Successful PS4SX2 experimental build run ID
         required: true
-        default: '52191331511'
+        default: '52402635168'
         type: string
 
 permissions:
@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      BUILD_RUN_ID: ${{ inputs.build_run_id || '52191331511' }}
+      BUILD_RUN_ID: ${{ inputs.build_run_id || '52402635168' }}
       PS4_KIT_REV: a59130492a134443ba7ce747e56968127fe11142
       DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: 1
     steps:
@@ -117,10 +117,9 @@ jobs:
           SOURCE_SHA: ${{ steps.verified.outputs.sha }}
         run: |
           set -euo pipefail
-          # Pin the verified executable and original artwork for the 00.03 test package (AI-assisted).
-          if [[ "$BUILD_RUN_ID" == '52191331511' ]]; then
-            printf '%s  %s\n' '7d196a2c32bf18d8793374733199a757d15db7b8ca481d4931f7074cd55dbc93' downloaded/eboot.bin '73a893630527e915cb1e76d3c6d837040e6b1e13a608670b00fba70c28a0472a' tools/branding/ps2online-icon.png | sha256sum -c -
-          fi
+          # Pin the verified executable and original artwork for the 00.04 test package (AI-assisted).
+          [[ "$BUILD_RUN_ID" == '52402635168' && "$SOURCE_SHA" == 'd0938752f2f3a0a0f535699b227b757f6e5fe882' ]]
+          printf '%s  %s\n' '769bada66bf4318f541b1776f23bd0aeb8391100bd3e5b6b39267021022bed07' downloaded/eboot.bin '73a893630527e915cb1e76d3c6d837040e6b1e13a608670b00fba70c28a0472a' tools/branding/ps2online-icon.png | sha256sum -c -
           mkdir -p package-output
           bash tools/ps4-package-experimental.sh downloaded/eboot.bin built-source package-output "$RUNNER_TEMP/gp4-fix-dirs.py"
           printf 'Build run: %s\nSource commit: %s\nPackage workflow commit: %s\n' "$BUILD_RUN_ID" "$SOURCE_SHA" "$GITHUB_SHA" > package-output/build-info.txt
