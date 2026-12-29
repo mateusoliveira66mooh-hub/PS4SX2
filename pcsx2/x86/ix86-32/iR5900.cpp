@@ -2540,6 +2540,12 @@ static void recRecompile(const u32 startpc)
 			printf("[dbg] rec: recompile[%u] pc=%08x rsp=%p lowest=%p\n", n, startpc, rsp_now, lowest_rsp);
 			fflush(stdout);
 		}
+#if defined(ORBIS_PS4)
+		// (AI-assisted) Match the existing sampled recompile log cadence.
+		// Avoid formatting two overlay strings for every block in compile
+		// bursts, especially when the overlay is not displayed.
+		if (n < 8 || (n % 100) == 0)
+#endif
 		{
 			ps5::debug::set_line(4, "rec[%u] pc=%08x", n, startpc);
 			ps5::debug::set_line(5, "pc=%08x cy=%u", cpuRegs.pc, (unsigned)cpuRegs.cycle);
