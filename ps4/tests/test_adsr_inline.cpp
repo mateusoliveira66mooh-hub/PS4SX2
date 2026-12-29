@@ -12,7 +12,8 @@ using u32 = std::uint32_t;
 using s32 = std::int32_t;
 using s16 = std::int16_t;
 #define pxAssume(cond) assert(cond)
-#define __forceinline inline __attribute__((always_inline))
+#define __forceinline __attribute__((always_inline, unused))
+#define __forceinline_odr __forceinline inline
 struct State
 {
 	static constexpr int PHASE_STOPPED=0, PHASE_ATTACK=1,
@@ -26,6 +27,13 @@ struct State
 struct V_ADSR : State { bool Calculate(int); };
 struct ReferenceADSR : State { bool Calculate(int); };
 #include "../../pcsx2/SPU2/ADSRCalculate.inl"
+// Force a real emitted definition in two translation units, as happens in the PS4 build.
+using AdsrMethod = bool (V_ADSR::*)(int);
+#if defined(ADSR_LINK_PEER)
+AdsrMethod GetPeerADSR() { return &V_ADSR::Calculate; }
+#else
+AdsrMethod GetPeerADSR();
+AdsrMethod GetLocalADSR() { return &V_ADSR::Calculate; }
 bool ReferenceADSR::Calculate(int /*voiceidx*/)
 {
 	pxAssume(Phase != PHASE_STOPPED);
@@ -81,6 +89,7 @@ bool ReferenceADSR::Calculate(int /*voiceidx*/)
 
 int main()
 {
+	assert(GetPeerADSR() == GetLocalADSR());
 	std::mt19937 rng(2026);
 	for (unsigned trial=0; trial<240000; ++trial)
 	{
@@ -104,5 +113,6 @@ int main()
 		const bool b=reference.Calculate(0);
 		assert(a==b && actual.Counter==reference.Counter && actual.Value==reference.Value && actual.Phase==reference.Phase);
 	}
-	std::cout << "240000 ADSR envelope equivalence cases passed\n";
+	std::cout << "240000 ADSR envelope equivalence cases and cross-TU linkage passed\n";
 }
+#endif

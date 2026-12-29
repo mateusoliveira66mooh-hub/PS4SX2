@@ -3,7 +3,8 @@
 // (AI-assisted) Share the unchanged envelope step between the desktop
 // implementation and the PS4 inlined mixer path; no state-layout changes.
 #if defined(ORBIS_PS4)
-__forceinline
+// Header definition appears in multiple translation units; use the ODR-safe macro (AI-assisted).
+__forceinline_odr
 #endif
 bool V_ADSR::Calculate(int /*voiceidx*/)
 {

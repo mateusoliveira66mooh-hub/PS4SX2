@@ -93,7 +93,8 @@ jobs:
           /tmp/ps4-baseblock-search-test
           c++ -std=c++20 -O2 -Wall -Wextra -Werror ps4/tests/test_ee_guard_words.cpp -o /tmp/ps4-ee-guard-words-test
           /tmp/ps4-ee-guard-words-test
-          c++ -std=c++20 -O2 -Wall -Wextra -Werror -DORBIS_PS4 ps4/tests/test_adsr_inline.cpp -o /tmp/ps4-adsr-inline-test
+          c++ -std=c++20 -O2 -Wall -Wextra -Werror -DORBIS_PS4 -DADSR_LINK_PEER -c ps4/tests/test_adsr_inline.cpp -o /tmp/ps4-adsr-peer.o
+          c++ -std=c++20 -O2 -Wall -Wextra -Werror -DORBIS_PS4 ps4/tests/test_adsr_inline.cpp /tmp/ps4-adsr-peer.o -o /tmp/ps4-adsr-inline-test
           /tmp/ps4-adsr-inline-test
 
       - name: Checkout pinned PS4-Kit
