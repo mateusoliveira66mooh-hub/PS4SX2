@@ -4,6 +4,9 @@
 #pragma once
 
 #include "GS/MultiISA.h"
+#if defined(ORBIS_PS4)
+#include "common/Assertions.h"
+#endif
 
 #include <algorithm>
 #include <array>
@@ -235,6 +238,10 @@ public:
 	void Release();
 };
 
+#if defined(ORBIS_PS4)
+// PS4 links without LTO: inline the envelope step in the mixer (AI-assisted).
+#include "SPU2/ADSRCalculate.inl"
+#endif
 
 struct V_Voice
 {
