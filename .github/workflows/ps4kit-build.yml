@@ -10,6 +10,7 @@ on:
       - 'pcsx2/x86/IOPClearRange.h'
       - 'pcsx2/x86/BaseblockEx.*'
       - 'pcsx2/x86/ix86-32/iR5900.cpp'
+      - 'pcsx2/x86/EEGuardWords.h'
       - 'ps5/frontend/fe_app.cpp'
       - '.github/workflows/ps4kit-build.yml'
   workflow_dispatch:
@@ -90,6 +91,8 @@ jobs:
           /tmp/ps4-mixer-fifo-test
           c++ -std=c++20 -O2 -Wall -Wextra -DORBIS_PS4 -I. ps4/tests/test_baseblock_search.cpp -o /tmp/ps4-baseblock-search-test
           /tmp/ps4-baseblock-search-test
+          c++ -std=c++20 -O2 -Wall -Wextra -Werror ps4/tests/test_ee_guard_words.cpp -o /tmp/ps4-ee-guard-words-test
+          /tmp/ps4-ee-guard-words-test
 
       - name: Checkout pinned PS4-Kit
         run: |

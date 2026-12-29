@@ -16,6 +16,9 @@
 #include "VMManager.h"
 #include "vtlb.h"
 #include "x86/BaseblockEx.h"
+#if defined(ORBIS_PS4)
+#include "x86/EEGuardWords.h"
+#endif
 #include "x86/iR5900.h"
 #include "x86/iR5900Analysis.h"
 
@@ -2371,6 +2374,25 @@ static void memory_protect_recompiled_code(u32 startpc, u32 size)
 			xMOV64(rax, (s64)(uptr)PSM(lpc));
 			{
 				s32 disp = 0;
+#if defined(ORBIS_PS4)
+				// PS4 (AI-assisted): every RAM block currently checks its own
+				// instructions at entry. Check two contiguous guest words with
+				// one exact 64-bit compare and branch. The block is confined to
+				// one guest page, and the scalar tail stays intact.
+				// RCX is scratch at block entry (PS4 SysV); RDI/RSI still carry
+				// the original discard address/size if any comparison fails.
+				while (stg >= 8)
+				{
+					const u64 expected = PackEEGuardWords(*reinterpret_cast<const u32*>(PSM(lpc)),
+						*reinterpret_cast<const u32*>(PSM(lpc + 4)));
+					xMOV64(rcx, static_cast<s64>(expected));
+					xCMP(ptr64[rax + disp], rcx);
+					xJNE(DispatchBlockDiscard);
+					stg -= 8;
+					lpc += 8;
+					disp += 8;
+				}
+#endif
 				while (stg > 0)
 				{
 					xCMP(ptr32[rax + disp], *(u32*)PSM(lpc));
